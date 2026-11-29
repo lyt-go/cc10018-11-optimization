@@ -29,3 +29,10 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+
+
+class ValidateWindowPayload(BaseModel):
+    """凭时段取样回执提交模型验证；selected_ids 为空时采用回执内全部合法观测。"""
+
+    receipt_id: str
+    selected_ids: list[int] | None = None

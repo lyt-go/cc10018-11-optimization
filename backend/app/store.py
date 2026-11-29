@@ -14,6 +14,18 @@ class Store:
         self._tables: dict[str, list[dict[str, Any]]] = {
             name: [dict(row) for row in rows] for name, rows in SEED_ROWS.items()
         }
+        # 时段取样回执：按窗口内容寻址（receipt_id -> 回执），同一观测集合共享同一回执。
+        self.receipts: dict[str, dict[str, Any]] = {}
+        # 已确认验证窗口快照：按模拟记录归档（entry_id -> 快照），不受后补数据影响。
+        self.validation_windows: dict[int, dict[str, Any]] = {}
+
+    def reset(self) -> None:
+        """恢复种子数据并清空回执与验证窗口，供测试隔离使用。"""
+        self._tables = {
+            name: [dict(row) for row in rows] for name, rows in SEED_ROWS.items()
+        }
+        self.receipts.clear()
+        self.validation_windows.clear()
 
     def module_names(self) -> list[str]:
         return sorted(self._tables)

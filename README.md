@@ -16,7 +16,9 @@
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/current_window.py  海流时段取样与模型验证窗口接口
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
+│   ├── app/services/current_window.py  时段取样回执与验证窗口领域逻辑
 │   ├── app/services/base.py     共享服务骨架
 │   └── app/store.py          内存数据仓库与示例数据
 ├── .gitignore
@@ -75,3 +77,28 @@ npm run dev
 - 每个模块仍保留独立`backend/app/services/<模块>.py`，用于承载各模块业务逻辑。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 海流时段取样回执与模型验证窗口
+
+模型员在测量页选夜班跨日窗口时，凭**时段取样回执**把实际选中的观测用于模型验证：
+
+- `GET /api/current_measure/window?station=&start=&end=&size=&cursor=`
+  时段窗口取样。窗口**含起点不含终点** `[start, end)`，按测量时刻排序，
+  同秒读数用测量身份（id）区分；翻页使用 `(测量时刻, id)` **键集游标**，
+  迟到补报不会顶掉午夜等边界记录。响应携带 `receipt`（时段取样回执）与
+  `rejected`（窗口内被排除的记录及原因）。只有**同海区同站号的已校验**数据
+  进入合法观测集合，邻站同名点会被拒绝并说明原因；每条的流速流向取自同一读数。
+- `GET /api/current_measure/receipts/{receipt_id}`
+  重新打开验证页面时凭回执关联测量详情，返回实际采用的测量条目和速向，
+  并用 `decision` 说明**可继续验证**或**需重查窗口**（窗口内合法观测集合
+  因迟到/补录数据变化时，旧回执判定为需重查）。
+- `POST /api/model_simulation/{entry_id}/validate`
+  凭回执提交模型验证（`{receipt_id, selected_ids?}`，缺省采用回执内全部合法观测）。
+  集合已变化时**暂扣验证响应**并提示重查；手选记录仍待核验、属邻站同名点或
+  不在窗口内时**拒绝计算**并逐条给出原因；全部合法则确认窗口并把模拟记录置为已验证。
+- `GET /api/model_simulation/{entry_id}/validation-window`
+  回查**已确认验证窗口**：完整列出本次纳入的合法观测身份及其原始时刻，
+  快照在验证通过时冻结，不受后补数据影响。
+
+回执按窗口内容寻址：同一时间范围出现两份观测集合时，新旧回执各自独立，
+旧回执的验证请求会被暂扣，需重新取样后再提交。
